@@ -280,9 +280,15 @@ function fijosAp(){
   }
   return Object.values(g).sort((a,b)=>a.f<b.f?-1:1);
 }
+/* nóminas que todavía faltan por caer hasta cierta fecha */
+function nominas(hasta){
+  const h=hoy(),l=new Set(),[y,m]=ym(h);
+  for(const e of D.esp)for(let i=0;i<24;i++)for(const d of e.dias){const f=dia(y,m+i,d);if(f>h&&f<=hasta&&f>=(e.desde||''))l.add(f)}
+  return[...l].sort();
+}
 function filaFijos(g){
-  const h=hoy(),falta=Math.max(0,g.x-calcSaldo(g.c,D.movs)),n=dif(h,g.f);
-  return`<div class="row"><span class="dot" style="background:${COL.verde}"></span><span style="flex:1"><b>${esc(g.c.nombre)}</b><small>Se paga el ${corta(g.f)}</small>${n<=7?`<span class="tag ${n<=3?'rojo':''}">${cuando(g.f)}</span> `:''}${falta?`<span class="tag">Faltan ${$$(falta)}</span>`:'<span class="tag bien">Cubierto</span>'}</span><span class="right" style="color:var(--debe)">${num(g.x)}${n<=15?`<br><button class="btn sm con" style="margin-top:6px" data-a="pagafijos" data-id="${esc(g.c.id)}" data-f="${g.f}">Pagar</button>`:''}</span></div>`;
+  const h=hoy(),falta=Math.max(0,g.x-calcSaldo(g.c,D.movs)),n=dif(h,g.f),q=cts(g.c.quincena),nm=q?nominas(g.f):[],atraso=Math.max(0,falta-q*nm.length);
+  return`<div class="row"><span class="dot" style="background:${COL.verde}"></span><span style="flex:1"><b>${esc(g.c.nombre)}</b><small>Se paga el ${corta(g.f)}</small>${n<=7?`<span class="tag ${n<=3?'rojo':''}">${cuando(g.f)}</span> `:''}${atraso?`<span class="tag">Faltan ${$$(atraso)}</span>`:`<span class="tag bien">${falta?'Vas al día':'Cubierto'}</span>${falta?`<small>${nm.length===1?'La otra mitad':'Sigue apartar'}: ${fd(nm[0],{day:'numeric',month:'long'})}</small>`:''}`}</span><span class="right" style="color:var(--debe)">${num(g.x)}${n<=15?`<br><button class="btn sm con" style="margin-top:6px" data-a="pagafijos" data-id="${esc(g.c.id)}" data-f="${g.f}">Pagar</button>`:''}</span></div>`;
 }
 /* foto del dinero de hoy; mv permite probar movimientos que aún no se guardan */
 function estado(mv=D.movs){
