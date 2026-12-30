@@ -215,7 +215,7 @@ const tVales=()=>vis('vales').some(c=>c.caja)?'Vales y efectivo':'Vales';
 const cta=id=>D.cuentas.find(c=>c.id===id);
 const nom=id=>cta(id)?.nombre||(id?'Cuenta borrada':'Cuenta por confirmar');
 const dineros=()=>[...vis('cuenta'),...vis('apartado'),...vis('ahorro')];
-const libreDe=f=>!['apartado','ahorro','vales','negocio'].includes(cta(f.cuenta)?.tipo); /* un fijo que sale de un apartado no baja lo libre */
+const libreDe=f=>!['apartado','ahorro','vales'].includes(cta(f.cuenta)?.tipo); /* un fijo que sale de un apartado no baja lo libre */
 const diaTx=f=>f.dia?'Día '+f.dia:'Día por confirmar';
 const fd2=f=>fd(f,{month:'long',year:'numeric'});
 const mesTx=m=>fd(m+'-01',{month:'short',year:'numeric'});
@@ -223,9 +223,7 @@ const mesTx=m=>fd(m+'-01',{month:'short',year:'numeric'});
 function restan(f){const h=hoy().slice(0,7);if(!f.hasta)return 0;const i=f.inicia>h?f.inicia:h,[a,b]=ym(i+'-01'),[c,d]=ym(f.hasta+'-01');return Math.max(0,(c-a)*12+d-b+1-(i===h&&!debeFijo(f)?1:0))}
 /* apartado para el pago final de una deuda fija: su meta es ese pago; las mensualidades van en el gasto fijo */
 const deudaDe=c=>c.deuda&&D.fijos.find(f=>f.id===c.deuda);
-/* el dinero del negocio no entra en ningún total personal */
-const neg=id=>cta(id)?.tipo==='negocio',ajeno=id=>cta(id)?.tipo==='otro',gastoP=m=>m.tipo==='gasto'&&!neg(m.de)&&!ajeno(m.de),ingresoP=m=>m.tipo==='ingreso'&&!neg(m.a);
-const cajas=()=>vis('negocio').sort((a,b)=>/efectivo/i.test(b.nombre)-/efectivo/i.test(a.nombre)),actNeg=()=>cajas().map(c=>c.act||c.desde).sort()[0];
+const ajeno=id=>cta(id)?.tipo==='otro',gastoP=m=>m.tipo==='gasto'&&!ajeno(m.de),ingresoP=m=>m.tipo==='ingreso';
 const conQ=()=>[...vis('apartado'),...vis('ahorro')].filter(c=>c.quincena>0);
 const proximo=(e,mv=D.movs)=>proxIngreso(e,mv,hoy());
 const activo=(f,m)=>(!f.inicia||m>=f.inicia)&&(!f.hasta||m<=f.hasta);
@@ -331,20 +329,17 @@ inicio(){
   <div class="band"><div class="box"><h2 style="margin-bottom:10px">Para empezar</h2>
   ${[['cuenta','Tu dinero de hoy','Efectivo, débito o nómina, cada uno por separado'],['tarjeta','Tus tarjetas de crédito','Lo que debes, el día de corte y el día de pago'],['ahorro','Tus ahorros','Lo que ya tienes guardado'],['fijo','Tus gastos fijos','Renta, luz, teléfono, suscripciones']].map(([k,a,b])=>`<div class="row"><span><b>${a}</b><small>${b}</small></span>${(k==='fijo'?D.fijos:vis(k)).length?`<span class="tag">${(k==='fijo'?D.fijos:vis(k)).length} listo</span>`:''}<button class="btn sm ${k==='cuenta'?'':'alt'}" data-a="nuevo" data-k="${k}">Agregar</button></div>`).join('')}</div></div>`;
   const h=hoy(),{disp,tj,cubT,deT,pf,es,deF,cortos,ap,lib,hasta,diario,porHacer}=estado();
-  const an=actNeg(),viejo=an&&dif(an,h)>7;
-  const im=suma(D.movs.filter(m=>ingresoP(m)&&m.fecha.slice(0,7)===h.slice(0,7)),m=>cts(m.monto));
-  const ah=vis('ahorro'),gm=D.movs.filter(m=>gastoP(m)&&m.fecha.slice(0,7)===h.slice(0,7)),tg=suma(gm,m=>cts(m.monto));
+  const ah=vis('ahorro');
   const pagos=tj.map(x=>({...x,q:x.pagar||x.periodo,ms:x.pagar?x.msiUlt:x.msiSig,f:x.pagar?x.limite:x.limiteSig})).sort((a,b)=>(a.f||'9')<(b.f||'9')?-1:1);
   const pl=pf.filter(f=>libreDe(f)&&!enTdc(f));
   const Q=[['gasto','Gasto','pink','💸'],['extra','Dinero extra','verde','💵']];
   return cab('Mis gastos',fd(h,{weekday:'long',day:'numeric',month:'long'}))+`<div class="band"><div class="hero"><div class="tiles"><div class="uno" style="background:var(--blue);--n:${$$(Math.abs(lib)).length}"><small>${lib>=0?'Para gastar 💰':'Te falta para tus deudas'}</small>${num(Math.abs(lib))}</div>${tj.filter(x=>x.t.limite).map((x,i)=>`<div style="background:var(--${i%2?'lila':'nar'})"><small>Crédito ${esc(x.t.nombre)}</small>${num(credito(x))}</div>`).join('')}${vis('vales').map(c=>`<div style="background:var(--${c.caja?'verde':'ama'})"><small>${esc(c.nombre)}</small>${num(calcSaldo(c,D.movs))}</div>`).join('')}</div>${diario?`<p><b>Unos ${$$(diario)} por día</b> hasta el ${corta(hasta)}</p>`:''}</div></div>
   <div class="band quick">${Q.map(([k,t,c,d])=>`<button data-a="anota" data-k="${k}" style="background:var(--${c})"><span aria-hidden="true">${d}</span>${t}</button>`).join('')}</div>
-  <div class="band cols">${porHacer.length?`<section><div class="head"><h2>Movimientos por hacer</h2></div>${porHacer.map(q=>filaMov(q,{sal:c=>calcSaldo(c,D.movs)})).join('')}<p class="soft">Hazlo en la app de tu banco y luego toca “Ya lo hice”. Lo que te queda libre ya lo toma en cuenta.</p></section>`:''}${D.avisos.length||viejo?`<section><div class="head"><h2>Recordatorios</h2></div>${[...D.avisos].sort((a,b)=>!!calcAviso(b,h).urge-!!calcAviso(a,h).urge).map(filaAviso).join('')}${viejo?`<div class="row"><span><b>Saldos del negocio</b><small>Los actualizaste el ${corta(an)}</small></span><button class="btn sm alt" data-a="negocio">Actualizar</button></div>`:''}</section>`:''}${es.length?`<section><div class="head"><h2>Próximo ingreso</h2></div>${es.map(({e,f})=>`<div class="row"><span><b>${esc(e.nombre)}</b><small>${f<h?'Debió caer el':'Cae el'} ${corta(f)} · se suma cuando lo confirmes</small></span>${num(cts(e.monto))}<button class="btn sm alt" data-a="cayo" data-id="${esc(e.id)}">Ya cayó</button></div>`).join('')}</section>`:''}<section><div class="head"><h2>Próximos pagos</h2></div>
+  <div class="band cols">${porHacer.length?`<section><div class="head"><h2>Movimientos por hacer</h2></div>${porHacer.map(q=>filaMov(q,{sal:c=>calcSaldo(c,D.movs)})).join('')}<p class="soft">Hazlo en la app de tu banco y luego toca “Ya lo hice”. Lo que te queda libre ya lo toma en cuenta.</p></section>`:''}${D.avisos.length?`<section><div class="head"><h2>Recordatorios</h2></div>${[...D.avisos].sort((a,b)=>!!calcAviso(b,h).urge-!!calcAviso(a,h).urge).map(filaAviso).join('')}</section>`:''}${es.length?`<section><div class="head"><h2>Próximo ingreso</h2></div>${es.map(({e,f})=>`<div class="row"><span><b>${esc(e.nombre)}</b><small>${f<h?'Debió caer el':'Cae el'} ${corta(f)} · se suma cuando lo confirmes</small></span>${num(cts(e.monto))}<button class="btn sm alt" data-a="cayo" data-id="${esc(e.id)}">Ya cayó</button></div>`).join('')}</section>`:''}<section><div class="head"><h2>Próximos pagos</h2></div>
   ${pagos.length?[...pagos.map(x=>[x.f,`<div class="row"><span class="dot" style="background:${COL[x.t.color]||COL.cafe}"></span><span style="flex:1"><b>${esc(x.t.nombre)}</b><small>${x.q?`${x.pagar?'Paga a más tardar el':'Corta el '+corta(x.corte)+', se paga el'} ${corta(x.f)}`:'Sin deuda por pagar · corta el '+corta(x.corte)}</small>${x.pagar&&dif(h,x.f)<=7?`<span class="tag ${dif(h,x.f)<=3?'rojo':''}">${cuando(x.f)}</span> `:''}${x.q?`${x.falta?`<span class="tag rojo">Faltan ${$$(x.falta)} por apartar</span> `:''}${x.ver?`<span class="tag">${$$(x.ver)} por apartar ${x.cuando}</span>`:x.falta?'':'<span class="tag bien">Cubierta</span>'}`:''}${x.t.limite?`<small>Crédito disponible: ${$$(credito(x))}</small>`:''}</span><span class="right" style="color:var(--debe)">${num(x.q)}${x.ms?`<small>Meses ${$$(x.ms)}</small><small>Contado ${$$(x.q-x.ms)}</small>`:''}${x.q?`${x.ms?'':'<br>'}<button class="btn sm con" style="margin-top:6px" data-a="pagar" data-id="${esc(x.t.id)}">${TARJ}Pagar</button>`:''}</span></div>`]),...fijosAp().map(g=>[g.f,filaFijos(g)])].sort((a,b)=>(a[0]||'9')<(b[0]||'9')?-1:1).map(z=>z[1]).join('')+`<div class="row"><span><b>Deuda total de tarjetas</b><small>Incluye lo que falta de compras a meses</small></span>${num(suma(tj,x=>x.total))}</div>`:vacio('Agrega tus tarjetas para saber cuánto debes antes de cada corte.','nt','Agregar tarjeta')}</section>
   ${ap.length?`<section><div class="head"><h2>Apartados</h2><b class="num" style="font-size:22px">${$$(suma(ap,c=>calcSaldo(c,D.movs)))}</b></div>${ap.map(filaCta).join('')}<p class="soft">Toca el nombre para sacar dinero o editarlo.</p>${conQ().length&&D.movs.some(m=>m.esp&&m.fecha<=h&&dif(m.fecha,h)<4)?'<p style="margin-top:12px"><button class="btn alt" data-a="rep">Repartir quincena</button></p>':''}</section>`:''}${vis('vales').length?`<section><div class="head"><h2>${tVales()}</h2></div>${vis('vales').map(filaCta).join('')}</section>`:''}<section><div class="head"><h2>Ahorros</h2><b class="num" style="font-size:22px">${$$(suma(ah,c=>calcSaldo(c,D.movs)))}</b></div>
   ${ah.length?ah.map(filaCta).join('')+'<p class="soft">Toca el nombre para sacar dinero o editarlo.</p>':vacio('Tu ahorro se cuenta aparte, así no lo confundes con lo que puedes gastar.','na','Agregar ahorro')}</section>
-  ${pl.length||!D.fijos.length?`<section><div class="head"><h2>Fijos por pagar este mes</h2></div>${pl.length?pl.map(f=>`<div class="row"><span><b>${esc(f.nombre)}</b><small>${diaTx(f)} · ${esc(nom(f.cuenta))}</small></span>${num(cts(f.monto))}<button class="btn sm alt" data-a="pagafijo" data-id="${esc(f.id)}">Pagar</button></div>`).join(''):vacio('Renta, luz, teléfono: agrégalos una vez y la app te los descuenta de lo libre cada mes.','nf','Agregar gasto fijo')}</section>`:''}
-  <section><div class="head"><h2>Gastado en ${fd(h,{month:'long'})}</h2><b class="num" style="font-size:22px">${$$(tg)}</b></div>${gm.length?orden(gm).slice(0,5).map(fila).join('')+`<a class="link" href="#movimientos">Ver todos los movimientos</a>`:'<p>Todavía no hay gastos este mes. Toca el botón + para anotar el primero.</p>'}</section></div>`;
+  ${pl.length||!D.fijos.length?`<section><div class="head"><h2>Fijos por pagar este mes</h2></div>${pl.length?pl.map(f=>`<div class="row"><span><b>${esc(f.nombre)}</b><small>${diaTx(f)} · ${esc(nom(f.cuenta))}</small></span>${num(cts(f.monto))}<button class="btn sm alt" data-a="pagafijo" data-id="${esc(f.id)}">Pagar</button></div>`).join(''):vacio('Renta, luz, teléfono: agrégalos una vez y la app te los descuenta de lo libre cada mes.','nf','Agregar gasto fijo')}</section>`:''}</div>`;
 },
 movimientos(){
   const[y,m]=ym(mes+'-01');
@@ -362,12 +357,10 @@ tarjetas(){
   <p style="display:flex;gap:10px;margin-top:12px"><button class="btn con" data-a="pagar" data-id="${esc(x.t.id)}">${TARJ}Pagar</button></p></section>`).join('')}</div><p style="margin-top:28px"><button class="btn alt" data-a="nt">Agregar otra tarjeta</button></p>`:vacio('Pon cada tarjeta con su día de corte y de pago. La app separa lo que ya cortó de lo que entra al siguiente corte.','nt','Agregar tarjeta')}</div>`;
 },
 cuentas(){
-  const nt=suma(vis('negocio'),c=>calcSaldo(c,D.movs)),nr=suma(vis('negocio'),c=>cts(c.reserva)),nx=nt-nr;
   const sec=(t,k,tx,mas='')=>`<section><div class="head"><h2>${t}</h2><button class="link" data-a="nuevo" data-k="${k}">Agregar</button></div>${vis(k).map(c=>filaCta(c,true)).join('')||`<p class="soft">${tx}</p>`}${mas}</section>`;
   return cab('Cuentas','Toca una para corregirla')+`<div class="band cols">${sec('Dinero para gastar','cuenta','Efectivo, débito, nómina.')}${sec('Apartados','apartado','Dinero que ya tiene destino, como renta o seguro. No cuenta en lo libre.')}${sec(tVales(),'vales','Despensa u otros vales. Se gastan aparte y no cuentan en lo libre.')}${sec('Ahorros','ahorro','Lo que guardas para después.')}
   <section><div class="head"><h2>Gastos fijos del mes</h2><button class="link" data-a="nf">Agregar</button></div>${[...D.fijos].sort((a,b)=>(a.dia||99)-(b.dia||99)).map(f=>{const n=restan(f);return`<button class="row" data-a="fijo" data-id="${esc(f.id)}"><span><b>${esc(f.nombre)}</b><small>${diaTx(f)} · ${esc(nom(f.cuenta))}${f.inicia>hoy().slice(0,7)?' · empieza en '+mesTx(f.inicia):debeFijo(f)?'':' · listo este mes'}</small>${f.hasta?`<small>${n?`Faltan ${n} pagos, ${$$(n*cts(f.monto))}. Termina en ${mesTx(f.hasta)}`:'Terminado'}</small>`:''}</span>${num(cts(f.monto))}</button>`}).join('')||'<p class="soft">Renta, luz, teléfono, suscripciones.</p>'}</section>
   <section><div class="head"><h2>Recordatorios</h2><button class="link" data-a="nuevo" data-k="aviso">Agregar</button></div>${D.avisos.map(a=>`<button class="row" data-a="aviso" data-id="${esc(a.id)}"><span><b>${esc(a.nombre)}</b><small>${txAviso(a)}</small></span></button>`).join('')||'<p class="soft">Pagos o compras que no quieres olvidar. No se restan de lo libre.</p>'}</section>
-  ${sec('Dinero del negocio','negocio','Se lleva aparte: no cuenta en lo libre, en el ahorro ni en tus gastos del mes.',(nt?`<div class="row"><span><b>Total del negocio</b></span>${num(nt)}</div>${nr?`<div class="row"><span><b>Reserva para inversión</b><small>No se toca</small></span>${num(nr)}</div><div class="row"><span><b>${nx>=0?'Disponible sin tocar la reserva':'Falta para completar la reserva'}</b></span>${num(Math.abs(nx))}</div>`:''}`:'')+(vis('negocio').length?`<p style="margin-top:12px"><button class="btn alt" data-a="negocio">Actualizar negocio</button></p><p class="soft">Última actualización: ${corta(actNeg())}</p>`:''))}
   <section><div class="head"><h2>Ingresos que esperas</h2><button class="link" data-a="nuevo" data-k="esp">Agregar</button></div>${D.esp.map(e=>`<button class="row" data-a="esp" data-id="${esc(e.id)}"><span><b>${esc(e.nombre)}</b><small>${e.dias.map(x=>x===31?'último día':'día '+x).join(' y ')} · ${esc(nom(e.cuenta))}</small></span>${num(cts(e.monto))}</button>`).join('')||'<p class="soft">Nómina u otro pago que se repite.</p>'}</section></div><div class="band"><p style="text-align:center"><button class="link" data-con>Conectar un celular</button></p></div>`;
 }};
 function txAviso(a){
@@ -412,7 +405,7 @@ const chips=(n,t,ops,v,c='')=>`<fieldset><legend>${t}</legend><div class="chips 
 const ops=a=>a.map(c=>[c.id,c.nombre]);
 const dias=(id,t,v,h)=>`<label for="f-${id}">${t}${h?`<small>${h}</small>`:''}<select id="f-${id}" name="${id}"><option value="">Elige</option>${Array.from({length:31},(_,i)=>`<option ${i+1==v?'selected':''}>${i+1}</option>`).join('')}</select></label>`;
 const usada=k=>orden(D.movs).find(m=>m.tipo===k);
-const TIT={cuenta:['Nueva cuenta','Editar cuenta'],ahorro:['Nuevo ahorro','Editar ahorro'],apartado:['Nuevo apartado','Editar apartado'],vales:['Nueva tarjeta de vales','Editar vales'],negocio:['Nueva cuenta del negocio','Editar cuenta del negocio'],aviso:['Nuevo recordatorio','Editar recordatorio'],esp:['Nuevo ingreso esperado','Editar ingreso esperado'],tarjeta:['Nueva tarjeta','Editar tarjeta'],fijo:['Nuevo gasto fijo','Editar gasto fijo']};
+const TIT={cuenta:['Nueva cuenta','Editar cuenta'],ahorro:['Nuevo ahorro','Editar ahorro'],apartado:['Nuevo apartado','Editar apartado'],vales:['Nueva tarjeta de vales','Editar vales'],aviso:['Nuevo recordatorio','Editar recordatorio'],esp:['Nuevo ingreso esperado','Editar ingreso esperado'],tarjeta:['Nueva tarjeta','Editar tarjeta'],fijo:['Nuevo gasto fijo','Editar gasto fijo']};
 function form(){
   const v=S.v,k=S.k,ed=S.ed;let b='',t='';
   if(k==='mov'){
@@ -448,9 +441,6 @@ function form(){
     t='Dinero extra';
     b=din('monto','¿Cuánto te llegó?',v.monto??'')+inp('nota','¿De qué es o de dónde llegó?',v.nota||'','maxlength="80"')+chips('a','¿A dónde llegó?',ops([...vis('cuenta'),...vis('apartado').filter(c=>c.recibe),...vis('vales').filter(c=>c.caja)]),v.a)
     +inp('fecha','Fecha',v.fecha,'type="date"');
-  }else if(k==='neg'){
-    t='Actualizar negocio';
-    b='<p>Copia los saldos de la pantalla de inicio de la app de tu negocio.</p>'+cajas().map(c=>din('n_'+c.id,esc(c.nombre),v['n_'+c.id]??calcSaldo(c,D.movs)/100)).join('')+`<p class="soft">Última actualización: ${corta(actNeg())}</p>`;
   }else if(k==='rep'&&v.extra){
     t='Repartir dinero extra';
     b=`<p>Te llegaron ${$$(cts(v.extra))} a ${esc(nom(v.de))}. Esta es una propuesta: cambia lo que quieras o déjalo vacío. Después haz los mismos movimientos en tu banco.</p>`+repX(v.extra).map(({c,x,h})=>din('q_'+c.id,esc(c.nombre),v['q_'+c.id]??(x?x/100:''),h)).join('')+'<p id="sobra" class="empty" role="status"></p>';
@@ -462,7 +452,7 @@ function form(){
     b=inp('nombre','Nombre',v.nombre||'','maxlength="40" placeholder="Nómina"')+din('monto','¿Cuánto recibes cada vez?',v.monto??'')+`<div class="two">${dias('dia','Día que cae',v.dia??v.dias?.[0])}${dias('dia2','Segundo día (si es quincenal)',v.dia2??v.dias?.[1])}</div><p class="hint">Si cae el último día del mes, elige 31.</p>`+chips('cuenta','¿A dónde cae?',ops(vis('cuenta')),v.cuenta);
   }else{
     t=TIT[k][ed?1:0];const c=ed&&{...v,id:S.id};
-    b=inp('nombre','Nombre',v.nombre||'',`maxlength="40" placeholder="${{cuenta:'Efectivo, BBVA débito',ahorro:'Fondo de emergencia',apartado:'Renta, seguro, vacaciones',vales:'Vales de despensa',negocio:'Cuenta del negocio',tarjeta:'Nombre del banco'}[k]}"`);
+    b=inp('nombre','Nombre',v.nombre||'',`maxlength="40" placeholder="${{cuenta:'Efectivo, BBVA débito',ahorro:'Fondo de emergencia',apartado:'Renta, seguro, vacaciones',vales:'Vales de despensa',tarjeta:'Nombre del banco'}[k]}"`);
     if(k==='tarjeta'){
       b+=`<div class="two">${dias('corte','Día de corte',v.corte)}${dias('pago','Día límite de pago',v.pago)}</div>`
       +(ed?din('hoyes','¿Cuánto debes hoy en total?',v.hoyes??calcTarjeta(c,D.movs,hoy()).total/100,'Contando lo que falta de compras a meses. Si lo cambias, queda anotado como corrección.')
@@ -470,7 +460,6 @@ function form(){
       +din('limite','Límite de crédito (opcional)',v.limite??'')+`<fieldset><legend>Color</legend><div class="chips col">${Object.entries(COL).map(([n,x],i)=>`<label><input type="radio" id="f-color-${i}" name="color" value="${n}" aria-label="${n}" ${n===(v.color||'cafe')?'checked':''}><span style="background:${x}"></span></label>`).join('')}</div></fieldset>`;
     }else{
       b+=ed?din('hoyes','¿Cuánto hay hoy?',v.hoyes??calcSaldo(c,D.movs)/100,'Si no cuadra con la realidad, corrígelo aquí. Queda anotado como corrección.'):din('inicial','¿Cuánto hay hoy?',v.inicial??'');
-      if(k==='negocio')b+=din('reserva','Reserva para inversión (opcional)',v.reserva||'','Lo que no quieres tocar del dinero del negocio, contando todas sus cuentas. Ponla en una sola.');
       if(k==='ahorro'||k==='apartado')b+=din('quincena','¿Cuánto apartas cada quincena? (opcional)',v.quincena||'','Cuando confirmes tu nómina, la app te propone repartirlo.')+din('meta',ed&&deudaDe(v)?'Pago final':'Meta (opcional)',v.meta??'')+inp('para','¿Para cuándo? (opcional)',v.para||'','type="date"')+chips('clase','Cuenta como',[['ahorro','Ahorro'],['apartado','Apartado para un gasto'],['libera','Para gastar en otra quincena'],...vis('tarjeta').map(t=>['@'+t.id,'Para pagar '+t.nombre])],v.clase||(v.tarjeta?'@'+v.tarjeta:v.libera?'libera':k));
     }
   }
@@ -551,7 +540,7 @@ async function guarda(){
     const id=S.id;if(!S.ed){
       if(!D.movs.some(m=>m.id===id))D.movs=[...D.movs,{...o,id}];
       if(o.esp&&repL(o.a).length)sigue=()=>abre('rep',{de:o.a});
-      if(T==='gasto'){const E=estado();if(cta(o.de)?.tipo==='tarjeta')sigue=()=>despues(o,E);else if(ajeno(o.de))return'Anotado, no sale de tus cuentas';else if(!neg(o.de))return`Anotado. ${E.lib>=0?'Te quedan libres':'Te faltan'} ${$$(Math.abs(E.lib))}`}
+      if(T==='gasto'){const E=estado();if(cta(o.de)?.tipo==='tarjeta')sigue=()=>despues(o,E);else if(ajeno(o.de))return'Anotado, no sale de tus cuentas';else return`Anotado. ${E.lib>=0?'Te quedan libres':'Te faltan'} ${$$(Math.abs(E.lib))}`}
     }
     return{gasto:'Gasto anotado',ingreso:'Ingreso anotado',traspaso:'Movimiento anotado',pago:'Pago anotado'}[T];
   }
@@ -569,11 +558,6 @@ async function guarda(){
     {const c=cta(o.a);if(c&&c.tipo!=='cuenta')return`Listo. ${c.nombre} tiene ${$$(calcSaldo(c,D.movs))}`}
     const E=estado();if(repX(x).length)sigue=()=>llego(o,E);
     return`Anotado. ${E.lib>=0?'Te quedan libres':'Te faltan'} ${$$(Math.abs(E.lib))}`;
-  }
-  if(k==='neg'){
-    const l=cajas().map(c=>{const x=pesos(r['n_'+c.id]),mid=S.id+'-'+c.id;if(isNaN(x))falla('Revisa el saldo de “'+c.nombre+'”. Si no hay nada, escribe 0.');return{c,mid,ya:D.movs.some(m=>m.id===mid),a:cts(x)-calcSaldo(c,D.movs.filter(m=>m.id!==mid))}});
-    await escribe(()=>Promise.all(l.flatMap(({c,mid,ya,a})=>[pon('cuentas',c.id,{...limpio(c),act:h}),...(a||ya?[pon('movs',mid,{tipo:'ajuste',a:c.id,monto:a/100,fecha:h,creado:Date.now()})]:[])])));
-    return'Negocio actualizado';
   }
   if(k==='ap'){
     const c=cta(v.c),pr=principal(),x=pesos(r.monto),saca=r.modo==='saca',va=c.tipo==='vales'&&r.origen!=='pr';if(!(x>0))falla('Escribe cuánto.');if(c.caja&&!r.origen)falla('Elige de dónde viene.');
@@ -610,9 +594,8 @@ async function guarda(){
     if(!r.corte)falla('Elige el día de corte.');if(!r.pago)falla('Elige el día límite de pago.');
     o.corte=+r.corte;o.pago=+r.pago;o.limite=n('limite','Límite');o.color=r.color;
     if(!S.ed){o.pendiente=n('pendiente','Último corte');o.nuevo=n('nuevo','Después del corte')}
-  }else{if(k==='negocio')o.reserva=n('reserva','Reserva');if(k==='ahorro'||k==='apartado'){o.meta=n('meta','Meta');o.para=/^\d{4}-\d\d-\d\d$/.test(r.para||'')?r.para:'';o.quincena=n('quincena','Cuánto apartas');const cl=r.clase||k,tj=cl[0]==='@';o.libera=cl==='libera';if(o.libera&&!o.para)falla('Pon desde qué día lo vas a usar, en “¿Para cuándo?”.');o.tipo=tj||o.libera?'apartado':cl;o.tarjeta=tj?cl.slice(1):''}if(!S.ed)o.inicial=n('inicial','Cuánto hay')}
+  }else{if(k==='ahorro'||k==='apartado'){o.meta=n('meta','Meta');o.para=/^\d{4}-\d\d-\d\d$/.test(r.para||'')?r.para:'';o.quincena=n('quincena','Cuánto apartas');const cl=r.clase||k,tj=cl[0]==='@';o.libera=cl==='libera';if(o.libera&&!o.para)falla('Pon desde qué día lo vas a usar, en “¿Para cuándo?”.');o.tipo=tj||o.libera?'apartado':cl;o.tarjeta=tj?cl.slice(1):''}if(!S.ed)o.inicial=n('inicial','Cuánto hay')}
   if(S.ed){const c={...o,id:S.id};a=cts(n('hoyes','Hoy'))-(k==='tarjeta'?calcTarjeta(c,D.movs,h).total:calcSaldo(c,D.movs))}
-  if(k==='negocio'&&S.ed&&a)o.act=h;
   S.aj=S.aj||crypto.randomUUID();
   await escribe(async()=>{await pon('cuentas',S.id,o);if(a)await pon('movs',S.aj,{tipo:'ajuste',a:S.id,monto:a/100,fecha:h,creado:Date.now()})});
   return'Guardado';
@@ -665,7 +648,6 @@ const A={
   pague:b=>hecho(b,a=>({...a,hecho:hoy().slice(0,7)})),
   compre:b=>{const a=D.avisos.find(x=>x.id===b.dataset.id);a&&abre('compre',{a,o:{...limpio(a),quedan:calcAviso(a,hoy()).hay+a.porCaja,al:hoy()}})},
   anota:b=>b.dataset.k==='extra'?abre('extra',{fecha:hoy(),a:principal()?.id}):anota({tipo:b.dataset.k}),
-  negocio:()=>abre('neg',{}),
   mete:b=>cta(b.dataset.id)&&abre('ap',{c:b.dataset.id,solo:1}),
   ap:b=>cta(b.dataset.id)&&abre('ap',{c:b.dataset.id}),repx:b=>abre('rep',{de:b.dataset.de,extra:+b.dataset.x}),
   rep:()=>abre('rep',{de:D.esp[0]?.cuenta||vis('cuenta')[0].id}),
