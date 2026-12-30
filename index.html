@@ -371,7 +371,7 @@ cuentas(){
 }};
 function txAviso(a){
   const x=calcAviso(a,hoy()),n=a.monto?' · '+$$(cts(a.monto)):'';
-  if(a.tipo==='acaba')return x.pide?'Falta poner cuántas te quedan':x.hay>0?`Te quedan ${x.hay}, alcanzan hasta el ${corta(x.hasta)}${n}`:'Ya se te acabaron'+n;
+  if(a.tipo==='acaba')return x.pide?'Falta poner cuántas te quedan':x.hay>0?`Te quedan ${x.hay}, alcanzan hasta el ${corta(x.hasta)}`:'Ya se te acabaron';
   return(x.hecho?`Listo este mes, sigue el ${corta(x.prox)}`:x.urge?`${x.lim<hoy()?'Venció el':'Tienes hasta el'} ${corta(x.lim)}`:`Empieza el ${corta(x.prox)}, hasta el día ${a.hasta}`)+n;
 }
 function filaAviso(a){
@@ -440,7 +440,9 @@ function form(){
     b=(ed?'':chips('av','¿De qué tipo?',[['mes','Pago de cada mes'],['acaba','Algo que se acaba']],av))+inp('nombre','Nombre',v.nombre||'','maxlength="40"');
     if(av==='acaba')b+=inp('quedan','¿Cuántas te quedan hoy?',v.quedan==null?'':S.ed&&v.al&&!v.av?calcAviso(v,hoy()).hay:v.quedan,'inputmode="numeric"','Sin contar la de hoy.')+`<div class="two">${inp('porDia','Usas al día',v.porDia||1,'inputmode="decimal"')}${inp('porCaja','Trae cada caja',v.porCaja||'','inputmode="numeric"')}</div>`+inp('antes','Avisar cuántos días antes',v.antes||5,'inputmode="numeric"');
     else b+=`<div class="two">${dias('desde','Desde el día',v.desde||1)}${dias('hasta','Hasta el día',v.hasta||5)}</div>`;
-    b+=din('monto','¿Cuánto cuesta? (opcional)',v.monto||'','No se resta de lo que te queda libre.');
+    if(av!=='acaba')b+=din('monto','¿Cuánto cuesta? (opcional)',v.monto||'','No se resta de lo que te queda libre.');
+  }else if(k==='compre'){
+    t=esc(v.a.nombre);b=din('monto','¿Cuánto te costó?','','Si lo dejas vacío, no se anota ningún gasto.')+chips('de','¿Con qué pagaste?',opsPago(pagan()));
   }else if(k==='extra'){
     t='Dinero extra';
     b=din('monto','¿Cuánto te llegó?',v.monto??'')+inp('nota','¿De qué es o de dónde llegó?',v.nota||'','maxlength="80"')+chips('a','¿A qué cuenta cayó?',ops(vis('cuenta')),v.a)
@@ -552,6 +554,13 @@ async function guarda(){
     }
     return{gasto:'Gasto anotado',ingreso:'Ingreso anotado',traspaso:'Movimiento anotado',pago:'Pago anotado'}[T];
   }
+  if(k==='compre'){
+    const x=pesos(r.monto,true),id=S.id;if(!(x>=0))falla('Revisa cuánto te costó.');if(x&&!r.de)falla('Elige con qué pagaste.');
+    const n=v.a.nombre.replace(/^comprar\s+/i,''),o=x?{tipo:'gasto',de:r.de,monto:x,cat:v.a.cat||'Salud',fecha:h,nota:n[0].toUpperCase()+n.slice(1),creado:Date.now()}:null;
+    await escribe(()=>Promise.all([pon('avisos',v.a.id,v.o),...(o?[pon('movs',id,o)]:[])]));
+    if(o){if(!D.movs.some(m=>m.id===id))D.movs=[...D.movs,{...o,id}];if(cta(o.de)?.tipo==='tarjeta'){const E=estado();sigue=()=>despues(o,E)}}
+    return`Listo, te quedan ${v.o.quedan}`;
+  }
   if(k==='extra'){
     const x=pesos(r.monto);if(!(x>0))falla('Escribe cuánto te llegó.');if(!r.a)falla('Elige a qué cuenta cayó.');if(!/^\d{4}-\d\d-\d\d$/.test(r.fecha))falla('Elige la fecha.');
     const id=S.id,o={tipo:'ingreso',a:r.a,monto:x,cat:'Dinero extra',fecha:r.fecha,nota:(r.nota||'').trim(),creado:Date.now()};
@@ -652,7 +661,7 @@ const A={
   creaAp:b=>abre('apartado',{nombre:'Para '+nom(b.dataset.t),clase:'@'+b.dataset.t}),
   aviso:b=>{const a=D.avisos.find(x=>x.id===b.dataset.id);a&&abre('aviso',{...a},a.id)},
   pague:b=>hecho(b,a=>({...a,hecho:hoy().slice(0,7)})),
-  compre:b=>hecho(b,a=>({...a,quedan:calcAviso(a,hoy()).hay+a.porCaja,al:hoy()})),
+  compre:b=>{const a=D.avisos.find(x=>x.id===b.dataset.id);a&&abre('compre',{a,o:{...limpio(a),quedan:calcAviso(a,hoy()).hay+a.porCaja,al:hoy()}})},
   anota:b=>b.dataset.k==='extra'?abre('extra',{fecha:hoy(),a:principal()?.id}):anota({tipo:b.dataset.k}),
   negocio:()=>abre('neg',{}),
   mete:b=>cta(b.dataset.id)&&abre('ap',{c:b.dataset.id,solo:1}),
