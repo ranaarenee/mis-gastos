@@ -223,7 +223,7 @@ function restan(f){const h=hoy().slice(0,7);if(!f.hasta)return 0;const i=f.inici
 /* apartado para el pago final de una deuda fija: su meta es ese pago; las mensualidades van en el gasto fijo */
 const deudaDe=c=>c.deuda&&D.fijos.find(f=>f.id===c.deuda);
 /* el dinero del negocio no entra en ningún total personal */
-const neg=id=>cta(id)?.tipo==='negocio',gastoP=m=>m.tipo==='gasto'&&!neg(m.de),ingresoP=m=>m.tipo==='ingreso'&&!neg(m.a);
+const neg=id=>cta(id)?.tipo==='negocio',otro=id=>cta(id)?.tipo==='otro',gastoP=m=>m.tipo==='gasto'&&!neg(m.de)&&!otro(m.de),ingresoP=m=>m.tipo==='ingreso'&&!neg(m.a);
 const cajas=()=>vis('negocio').sort((a,b)=>/efectivo/i.test(b.nombre)-/efectivo/i.test(a.nombre)),actNeg=()=>cajas().map(c=>c.act||c.desde).sort()[0];
 const conQ=()=>[...vis('apartado'),...vis('ahorro')].filter(c=>c.quincena>0);
 const proximo=(e,mv=D.movs)=>proxIngreso(e,mv,hoy());
@@ -236,12 +236,12 @@ function fila(m){
   const t=m.tipo,sale=t==='gasto',entra=t==='ingreso',aj=t==='ajuste',x=cts(m.monto);
   const tit=m.nota||(sale||entra?m.cat:t==='pago'?'Pago a '+nom(m.a):aj?'Corrección de saldo':cta(m.a)?.tipo==='ahorro'?'Ahorro':cta(m.a)?.tipo==='apartado'?'Apartado':'Movimiento entre cuentas');
   const sub=sale?`${nom(m.de)}${m.meses>1?` · ${m.meses} meses`:''}`:entra?`${m.nota?m.cat+' · ':''}${nom(m.a)}`:aj?nom(m.a):`${nom(m.de)} a ${nom(m.a)}`;
-  return`<button class="row" data-a="mov" data-id="${esc(m.id)}"><span><b>${esc(tit)}</b><small>${esc(sub)}</small></span><span class="num"${entra?' style="color:var(--good)"':''}>${sale?'−':entra||(aj&&x>0)?'+':''}${$$(x)}</span></button>`;
+  return`<button class="row" data-a="mov" data-id="${esc(m.id)}"><span><b>${esc(tit)}</b><small>${esc(sub)}</small></span><span class="num"${entra?' style="color:var(--good)"':''}>${sale?otro(m.de)?'':'−':entra||(aj&&x>0)?'+':''}${$$(x)}</span></button>`;
 }
 function vacio(txt,a,b){return`<div class="empty"><p>${txt}</p><button class="btn" data-a="${a}">${b}</button></div>`}
 
-/* con qué se paga un gasto: tarjetas, cuentas y vales; una cuenta con sinGasto no se ofrece */
-const pagan=()=>[...vis('tarjeta'),...vis('cuenta').filter(c=>!c.sinGasto),...vis('vales')],opsPago=a=>a.map(c=>[c.id,(c.tipo==='tarjeta'&&!/^tdc/i.test(c.nombre)?'TDC ':'')+c.nombre]);
+/* con qué se paga un gasto: tarjetas, cuentas, vales y 'otro' (lo pagó alguien más: se anota sin restar nada); una cuenta con sinGasto no se ofrece */
+const pagan=()=>[...vis('tarjeta'),...vis('cuenta').filter(c=>!c.sinGasto),...vis('vales'),...vis('otro')],opsPago=a=>a.map(c=>[c.id,(c.tipo==='tarjeta'&&!/^tdc/i.test(c.nombre)?'TDC ':'')+c.nombre]);
 const ico=d=>`<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`,TARJ=ico('M3 6h18v12H3zM3 10h18M7 15h3'),COCHI=ico('M4 12a7 6 0 0 1 7-6h4l3-2v4a6 6 0 0 1 2 3h1v4h-2a7 7 0 0 1-2 2v3h-3v-2h-4v2H7v-3a6 6 0 0 1-3-5zM15 11h.01');
 /* apartados con que se paga una tarjeta: primero el normal, luego el de meses */
 const paraPagar=id=>vis('apartado').filter(a=>a.tarjeta===id).sort((a,b)=>!!a.meses-!!b.meses);
@@ -376,7 +376,7 @@ function txAviso(a){
 }
 function filaAviso(a){
   const x=calcAviso(a,hoy()),ac=a.tipo==='acaba';
-  return`<div class="row"><span><b>${esc(a.nombre)}</b><small>${txAviso(a)}</small>${x.urge&&!x.pide?`<span class="tag rojo">${ac?'Ya toca comprar':x.lim<hoy()?'Se pasó la fecha':'Ya toca pagar'}</span>`:''}</span>${x.pide?`<button class="btn sm" data-a="aviso" data-id="${esc(a.id)}">Poner</button>`:x.hecho||(!ac&&!x.urge)?'':`<button class="btn sm ${x.urge?'':'alt'}" data-a="${ac?'compre':'pague'}" data-id="${esc(a.id)}">${ac?'Ya compré':'Ya pagué'}</button>`}</div>`;
+  return`<div class="row"><span><b>${esc(a.nombre)}</b><small>${txAviso(a)}</small>${x.urge&&!x.pide?`<span class="tag rojo">${ac?'Ya toca comprar':x.lim<hoy()?'Se pasó la fecha':'Ya toca pagar'}</span>`:''}</span>${x.pide?`<button class="btn sm" data-a="aviso" data-id="${esc(a.id)}">Poner</button>`:x.hecho||!x.urge?'':`<button class="btn sm ${x.urge?'':'alt'}" data-a="${ac?'compre':'pague'}" data-id="${esc(a.id)}">${ac?'Ya compré':'Ya pagué'}</button>`}</div>`;
 }
 function txPlan(c){
   if(!c.meses)return'';const p=estado().tj.find(x=>x.t.id===c.tarjeta)?.plan;if(!p||!p.f||(!p.falta&&!p.hay))return'';
@@ -548,7 +548,7 @@ async function guarda(){
     const id=S.id;if(!S.ed){
       if(!D.movs.some(m=>m.id===id))D.movs=[...D.movs,{...o,id}];
       if(o.esp&&repL(o.a).length)sigue=()=>abre('rep',{de:o.a});
-      if(T==='gasto'){const E=estado();if(cta(o.de)?.tipo==='tarjeta')sigue=()=>despues(o,E);else if(!neg(o.de))return`Anotado. ${E.lib>=0?'Te quedan libres':'Te faltan'} ${$$(Math.abs(E.lib))}`}
+      if(T==='gasto'){const E=estado();if(cta(o.de)?.tipo==='tarjeta')sigue=()=>despues(o,E);else if(otro(o.de))return'Anotado, no sale de tus cuentas';else if(!neg(o.de))return`Anotado. ${E.lib>=0?'Te quedan libres':'Te faltan'} ${$$(Math.abs(E.lib))}`}
     }
     return{gasto:'Gasto anotado',ingreso:'Ingreso anotado',traspaso:'Movimiento anotado',pago:'Pago anotado'}[T];
   }
@@ -631,9 +631,9 @@ function cierra(){S=null;$('d').close()}
 let tt;function avisa(t,des){clearTimeout(tt);const e=$('toast');e.innerHTML=`<span>${esc(t)}</span>${des?'<button>Deshacer</button>':'<span style="min-height:44px"></span>'}`;e.hidden=false;if(des)e.querySelector('button').onclick=async()=>{e.hidden=true;try{await des()}catch(x){avisa(x.ui||'No se pudo deshacer.')}};tt=setTimeout(()=>e.hidden=true,des?7000:3500)}
 function error(t){const e=$('err');if(e){e.textContent=t;e.hidden=false;e.scrollIntoView({block:'nearest'})}else avisa(t)}
 
-async function hecho(b,cambia,luego){
+async function hecho(b,cambia){
   const a=D.avisos.find(x=>x.id===b.dataset.id);if(!a)return;b.disabled=true;const o=limpio(a);
-  try{await escribe(()=>pon('avisos',a.id,cambia(o)));avisa('Listo',()=>escribe(()=>pon('avisos',a.id,o)));luego?.(a)}catch(e){b.disabled=false;avisa(e.ui||'No se guardó.')}
+  try{await escribe(()=>pon('avisos',a.id,cambia(o)));avisa('Listo',()=>escribe(()=>pon('avisos',a.id,o)))}catch(e){b.disabled=false;avisa(e.ui||'No se guardó.')}
 }
 const A={
   nuevo:b=>abre(b.dataset.k,{}),nt:()=>abre('tarjeta',{}),na:()=>abre('ahorro',{}),nf:()=>vis('cuenta').length||vis('tarjeta').length?abre('fijo',{}):abre('cuenta',{}),
@@ -652,7 +652,7 @@ const A={
   creaAp:b=>abre('apartado',{nombre:'Para '+nom(b.dataset.t),clase:'@'+b.dataset.t}),
   aviso:b=>{const a=D.avisos.find(x=>x.id===b.dataset.id);a&&abre('aviso',{...a},a.id)},
   pague:b=>hecho(b,a=>({...a,hecho:hoy().slice(0,7)})),
-  compre:b=>hecho(b,a=>({...a,quedan:calcAviso(a,hoy()).hay+a.porCaja,al:hoy()}),a=>anota({monto:a.monto||'',cat:a.cat||'Salud',nota:a.nombre,de:cta(a.cuenta)&&!cta(a.cuenta).oculta?a.cuenta:undefined})),
+  compre:b=>hecho(b,a=>({...a,quedan:calcAviso(a,hoy()).hay+a.porCaja,al:hoy()})),
   anota:b=>b.dataset.k==='extra'?abre('extra',{fecha:hoy(),a:principal()?.id}):anota({tipo:b.dataset.k}),
   negocio:()=>abre('neg',{}),
   mete:b=>cta(b.dataset.id)&&abre('ap',{c:b.dataset.id,solo:1}),
